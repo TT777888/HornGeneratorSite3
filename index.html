@@ -1,89 +1,149 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-    <meta charset="UTF-8">
-    <title>Bio-Horn Generator: Refined Model</title>
-    <style>
-        :root { --accent: #f0f0f0; --bg: #121418; --panel: #1c1f26; }
-        body { margin: 0; font-family: 'Helvetica Neue', sans-serif; background: var(--bg); color: #eee; overflow: hidden; }
-        #app { display: grid; grid-template-columns: 320px 1fr; height: 100vh; }
-        
-        .panel { 
-            background: var(--panel); 
-            padding: 25px; 
-            border-right: 1px solid #333;
-            overflow-y: auto;
-            display: flex;
-            flex-direction: column;
-            gap: 20px;
-        }
-        h1 { font-size: 1rem; letter-spacing: 2px; color: var(--accent); border-bottom: 1px solid #444; padding-bottom: 10px; margin: 0; }
-        .control-group { background: rgba(255,255,255,0.03); padding: 15px; border-radius: 8px; border: 1px solid #333; }
-        label { font-size: 0.75rem; color: #999; display: flex; justify-content: space-between; margin-bottom: 10px; }
-        .level-labels { display: flex; justify-content: space-between; font-size: 0.65rem; color: #555; margin-top: 5px; }
-        
-        input[type=range] { width: 100%; cursor: pointer; accent-color: #ddd; }
-        input[type=color] { width: 100%; height: 35px; border: 1px solid #333; background: none; cursor: pointer; border-radius: 4px; }
-        
-        button#generate { 
-            padding: 15px; background: #eee; color: #111; border: none; 
-            border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 0.85rem; transition: 0.2s;
-        }
-        button#generate:hover { background: #fff; transform: translateY(-1px); }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TSUNO - Horn Generator</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;700&family=Noto+Serif+JP:wght@300;500&display=swap');
+  
+  :root {
+    --bg: #1a1a1a;
+    --panel: #e8e7e2;
+    --accent: #d4a373;
+    --text-dark: #1a1a1a;
+    --text-light: #ffffff;
+  }
 
-        #viewer { width: 100%; height: 100%; position: relative; }
-        .hud { position: absolute; bottom: 20px; right: 20px; text-align: right; color: #555; font-size: 0.7rem; pointer-events: none; }
-    </style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { 
+    background: var(--bg); 
+    font-family: 'Syne', 'Noto Serif JP', serif; 
+    color: var(--text-light); 
+    overflow: hidden; 
+    height: 100vh;
+  }
+
+  /* ページ遷移システム */
+  .page {
+    position: absolute; inset: 0;
+    display: none; flex-direction: column;
+    transition: opacity 0.5s ease;
+  }
+  .page.active { display: flex; opacity: 1; }
+
+  /* イントロ画面 */
+  #intro-page {
+    justify-content: center; align-items: center;
+    background: radial-gradient(circle, #2c2c2c 0%, #1a1a1a 100%);
+    text-align: center;
+  }
+  h1 { font-size: 80px; letter-spacing: 15px; margin-bottom: 20px; font-weight: 700; }
+  .start-btn {
+    padding: 15px 40px; background: none; border: 1px solid var(--accent);
+    color: var(--accent); cursor: pointer; font-size: 18px; letter-spacing: 5px;
+    transition: 0.3s;
+  }
+  .start-btn:hover { background: var(--accent); color: #000; }
+
+  /* メイン生成画面 */
+  #main-page { display: grid; grid-template-columns: 350px 1fr; }
+
+  .side-panel {
+    background: var(--panel); color: var(--text-dark);
+    padding: 40px 30px; display: flex; flex-direction: column; gap: 30px;
+    overflow-y: auto; box-shadow: 10px 0 30px rgba(0,0,0,0.5);
+  }
+  .side-panel h2 { font-size: 14px; letter-spacing: 3px; border-bottom: 1px solid #ccc; padding-bottom: 10px; margin-bottom: 10px; }
+
+  .control-group { display: flex; flex-direction: column; gap: 10px; }
+  .label-box { display: flex; justify-content: space-between; font-size: 11px; font-weight: bold; }
+  
+  input[type=range] {
+    -webkit-appearance: none; width: 100%; height: 2px; background: #ccc; outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 15px; height: 15px; background: var(--text-dark); border-radius: 50%; cursor: pointer;
+  }
+
+  .step-labels { display: flex; justify-content: space-between; font-size: 9px; color: #888; margin-top: 5px; }
+
+  .color-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 10px; }
+  .color-opt { 
+    aspect-ratio: 1; border-radius: 50%; cursor: pointer; border: 2px solid transparent; 
+    transition: 0.2s; 
+  }
+  .color-opt.active { border-color: var(--text-dark); transform: scale(1.1); }
+
+  #gen-btn {
+    margin-top: 20px; padding: 15px; background: var(--text-dark); color: #fff;
+    border: none; cursor: pointer; font-family: 'Syne'; letter-spacing: 3px;
+  }
+
+  #viewer { width: 100%; height: 100%; position: relative; }
+  canvas { display: block; }
+
+</style>
 </head>
 <body>
 
-<div id="app">
-    <div class="panel">
-        <h1>BIO-HORN GEN</h1>
-        
-        <div class="control-group">
-            <label>長さ (SIZE) <b id="val-size">3</b></label>
-            <input id="size" type="range" min="1" max="5" step="1" value="3">
-            <div class="level-labels"><span>SHORT</span><span>MID</span><span>LONG</span></div>
-        </div>
+<div id="intro-page" class="page active">
+  <p style="letter-spacing: 10px; font-size: 12px; margin-bottom: 10px; color: var(--accent);">BIO-DIGITAL ARTIFACT</p>
+  <h1>TSUNO</h1>
+  <button class="start-btn" onclick="goToMain()">ENTER</button>
+</div>
 
-        <div class="control-group">
-            <label>曲がり (CURVE) <b id="val-bend">3</b></label>
-            <input id="bend" type="range" min="1" max="5" step="1" value="3">
-            <div class="level-labels"><span>STRAIGHT</span><span>MID</span><span>CURVED</span></div>
-        </div>
-
-        <div class="control-group">
-            <label>表面の凹凸 (BUMP) <b id="val-texture">3</b></label>
-            <input id="texture" type="range" min="1" max="5" step="1" value="3">
-            <div class="level-labels"><span>SMOOTH</span><span>MID</span><span>ROUGH</span></div>
-        </div>
-
-        <div class="control-group">
-            <label>分岐 (BRANCHES) <b id="val-branches">1</b></label>
-            <input id="branches" type="range" min="1" max="5" step="1" value="1">
-            <div class="level-labels"><span>NONE</span><span>MANY</span></div>
-        </div>
-
-        <div class="control-group">
-            <label>基本色</label>
-            <input id="color" type="color" value="#ffffff">
-        </div>
-
-        <button id="generate">DNAを再生成 (個体差)</button>
+<div id="main-page" class="page">
+  <div class="side-panel">
+    <h2>PARAMETERS</h2>
+    
+    <div class="control-group">
+      <div class="label-box"><span>SIZE</span><span id="v-size">3</span></div>
+      <input id="i-size" type="range" min="1" max="5" step="1" value="3">
+      <div class="step-labels"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
     </div>
 
-    <div id="viewer">
-        <div class="hud">SMOOTH TUBE + DISCRETE BUMP ENGINE<br>NON-INTERFERING LOGIC</div>
+    <div class="control-group">
+      <div class="label-box"><span>CURVE</span><span id="v-bend">3</span></div>
+      <input id="i-bend" type="range" min="1" max="5" step="1" value="3">
+      <div class="step-labels"><span>SOFT</span><span>MID</span><span>HARD</span></div>
     </div>
+
+    <div class="control-group">
+      <div class="label-box"><span>BUMP</span><span id="v-bump">3</span></div>
+      <input id="i-bump" type="range" min="1" max="5" step="1" value="3">
+      <div class="step-labels"><span>SMOOTH</span><span>BIO</span><span>RAW</span></div>
+    </div>
+
+    <div class="control-group">
+      <div class="label-box"><span>BRANCHES</span><span id="v-branch">1</span></div>
+      <input id="i-branch" type="range" min="1" max="5" step="1" value="1">
+      <div class="step-labels"><span>NONE</span><span>MANY</span></div>
+    </div>
+
+    <div class="control-group">
+      <div class="label-box"><span>BASE COLOR</span></div>
+      <div class="color-grid" id="color-palette">
+        <div class="color-opt" style="background:#ffffff;" data-color="#ffffff"></div>
+        <div class="color-opt" style="background:#e8e7e2;" data-color="#e8e7e2"></div>
+        <div class="color-opt" style="background:#d4a373;" data-color="#d4a373"></div>
+        <div class="color-opt" style="background:#8b7355;" data-color="#8b7355"></div>
+        <div class="color-opt" style="background:#3a3a3a;" data-color="#3a3a3a"></div>
+      </div>
+    </div>
+
+    <button id="gen-btn" onclick="generateNewDNA()">GENERATE NEW DNA</button>
+  </div>
+
+  <div id="viewer"></div>
 </div>
 
 <script type="importmap">
 {
-    "imports": {
-        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
-    }
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
 }
 </script>
 
@@ -91,24 +151,30 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
+// --- 状態管理 ---
+let settings = { size: 3, bend: 3, bump: 3, branch: 1, color: "#ffffff" };
+let dna = { seedX: Math.random()*5, seedZ: Math.random()*5, noise: [] };
+
+window.goToMain = () => {
+  document.getElementById('intro-page').classList.remove('active');
+  document.getElementById('main-page').classList.add('active');
+  build();
+};
+
+window.generateNewDNA = () => {
+  dna.seedX = Math.random()*5;
+  dna.seedZ = Math.random()*5;
+  dna.noise = Array.from({length: 120}, () => Math.random());
+  build();
+};
+
+// --- Scene ---
 const viewer = document.getElementById("viewer");
-let settings = { size: 3, bend: 3, texture: 3, branches: 1, color: "#ffffff" };
-let currentDNA = generateDNA();
-
-function generateDNA() {
-    return {
-        seedX: Math.random() * 5,
-        seedZ: Math.random() * 5,
-        noiseMap: Array.from({length: 120}, () => Math.random()),
-        branchSeed: Math.random() * 10
-    };
-}
-
-// --- Setup ---
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x121418);
+scene.background = new THREE.Color(0x1a1a1a);
+
 const camera = new THREE.PerspectiveCamera(40, viewer.clientWidth / viewer.clientHeight, 0.1, 1000);
-camera.position.set(10, 8, 12);
+camera.position.set(8, 6, 12);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(viewer.clientWidth, viewer.clientHeight);
@@ -119,140 +185,115 @@ viewer.appendChild(renderer.domElement);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 
-scene.add(new THREE.AmbientLight(0xffffff, 0.5));
-const light1 = new THREE.DirectionalLight(0xffffff, 1.8);
-light1.position.set(5, 15, 5);
-scene.add(light1);
-const light2 = new THREE.PointLight(0xffffff, 1.5);
-light2.position.set(-10, -5, -10);
-scene.add(light2);
+// Lighting
+scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+const l1 = new THREE.DirectionalLight(0xffffff, 2); l1.position.set(5,15,5); scene.add(l1);
+const l2 = new THREE.PointLight(0xffffff, 2); l2.position.set(-10, 2, -5); scene.add(l2);
 
-const hornGroup = new THREE.Group();
-scene.add(hornGroup);
+const axes = new THREE.AxesHelper(2); scene.add(axes);
+const hornGroup = new THREE.Group(); scene.add(hornGroup);
 
-// --- Model Logic ---
-function createHorn(isBranch = false, startPos = new THREE.Vector3(), customScale = 1.0, branchId = 0) {
-    const points = [];
-    const segments = 100;
-    
-    const length = settings.size * 1.3 * customScale;
-    const bendPower = settings.bend * 0.35;
-    const bumpPower = settings.texture * 0.045;
+// --- 生成ロジック ---
+function createHorn(isBranch = false, startPos = new THREE.Vector3(), scale = 1.0, bId = 0) {
+  const points = [];
+  const segs = 100;
+  const len = settings.size * 1.4 * scale;
+  const bPow = settings.bend * 0.3;
+  const bumpPow = settings.bump * 0.05;
 
-    // 1. 背骨の計算 (根元から先端へ)
-    for (let i = 0; i <= 10; i++) {
-        const t = i / 10;
-        let x, z;
-        
-        if (!isBranch) {
-            x = Math.sin(t * Math.PI * 0.5 + currentDNA.seedX) * bendPower * t * 2.5;
-            z = Math.cos(t * Math.PI * 0.5 + currentDNA.seedZ) * bendPower * t * 2.5;
-        } else {
-            // 分岐は外側に向かって広がり、メインより曲がりを抑える
-            const angle = (branchId / settings.branches) * Math.PI * 2 + currentDNA.branchSeed;
-            x = Math.cos(angle) * (t * 2.0); 
-            z = Math.sin(angle) * (t * 2.0);
-            x += Math.sin(t * Math.PI * 0.2) * (bendPower * 0.3);
-        }
-        
-        const p = new THREE.Vector3(x, t * length, z);
-        if (isBranch) p.add(startPos);
-        points.push(p);
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10;
+    let x, z;
+    if (!isBranch) {
+      x = Math.sin(t * Math.PI * 0.4 + dna.seedX) * bPow * t * 3;
+      z = Math.cos(t * Math.PI * 0.4 + dna.seedZ) * bPow * t * 3;
+    } else {
+      const angle = (bId / settings.branch) * Math.PI * 2 + dna.seedX;
+      x = Math.cos(angle) * (t * 2);
+      z = Math.sin(angle) * (t * 2);
     }
-    const curve = new THREE.CatmullRomCurve3(points);
+    const p = new THREE.Vector3(x, t * len, z);
+    if (isBranch) p.add(startPos);
+    points.push(p);
+  }
 
-    // 2. 肉付け
-    const baseR = (isBranch ? 0.16 : 0.42) * (settings.size * 0.1 + 0.8);
-    const geometry = new THREE.TubeGeometry(curve, segments, baseR, 24, false);
-    
-    // 3. リアルな凹凸加工 (不連続なノイズ)
-    const vertices = geometry.attributes.position;
-    const tubePoints = geometry.parameters.path.getPoints(segments);
+  const curve = new THREE.CatmullRomCurve3(points);
+  const baseR = (isBranch ? 0.18 : 0.45) * (settings.size * 0.1 + 0.8);
+  const geo = new THREE.TubeGeometry(curve, segs, baseR, 24, false);
+  
+  const pos = geo.attributes.position;
+  const tubePts = geo.parameters.path.getPoints(segs);
 
-    for (let i = 0; i < vertices.count; i++) {
-        const tIdx = Math.floor(i / (geometry.parameters.radialSegments + 1));
-        const t = tIdx / segments;
-        const taper = Math.pow(1 - t, 0.9);
-        const noise = currentDNA.noiseMap[tIdx] || 0.5;
-        const bump = 1 + (Math.sin(t * 30) * 0.4 + (noise - 0.5)) * bumpPower * (1-t);
-        
-        const vertex = new THREE.Vector3().fromBufferAttribute(vertices, i);
-        const center = tubePoints[tIdx];
-        const dir = new THREE.Vector3().subVectors(vertex, center).normalize();
-        
-        vertex.copy(center).add(dir.multiplyScalar(Math.max(0.01, baseR * taper * bump)));
-        vertices.setXYZ(i, vertex.x, vertex.y, vertex.z);
-    }
-    
-    geometry.computeVertexNormals();
+  for (let i = 0; i < pos.count; i++) {
+    const tIdx = Math.floor(i / 25);
+    const t = tIdx / segs;
+    const n = dna.noise[tIdx] || 0.5;
+    const b = 1 + (Math.sin(t * 30) * 0.4 + (n - 0.5)) * bumpPow * (1 - t);
+    const v = new THREE.Vector3().fromBufferAttribute(pos, i);
+    const c = tubePts[tIdx];
+    const d = new THREE.Vector3().subVectors(v, c).normalize();
+    v.copy(c).add(d.multiplyScalar(baseR * Math.pow(1 - t, 0.9) * b));
+    pos.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
 
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshPhysicalMaterial({
-        color: settings.color,
-        roughness: 0.6,
-        metalness: 0.05,
-        side: THREE.DoubleSide
-    }));
-
-    return { mesh, curve };
+  return new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({
+    color: settings.color, roughness: 0.6, metalness: 0.1, side: 2
+  }));
 }
 
 function build() {
-    while(hornGroup.children.length > 0) {
-        const child = hornGroup.children[0];
-        child.geometry.dispose();
-        child.material.dispose();
-        hornGroup.remove(child);
-    }
+  while(hornGroup.children.length > 0) {
+    const c = hornGroup.children[0];
+    c.geometry.dispose(); c.material.dispose(); hornGroup.remove(c);
+  }
+  const main = createHorn();
+  hornGroup.add(main);
 
-    // メインホーン
-    const main = createHorn();
-    hornGroup.add(main.mesh);
-
-    // 分岐 (settings.branches - 1 個)
-    const bc = settings.branches - 1;
-    for (let i = 0; i < bc; i++) {
-        const t = 0.25 + (i * 0.15); // 根元寄りに配置
-        const spawnPos = main.curve.getPointAt(t);
-        const branch = createHorn(true, spawnPos, 0.55, i);
-        hornGroup.add(branch.mesh);
-    }
-
-    // 重心位置調整
-    const box = new THREE.Box3().setFromObject(hornGroup);
-    const center = box.getCenter(new THREE.Vector3());
-    hornGroup.position.set(-center.x, -center.y, -center.z);
+  const bc = settings.branch - 1;
+  for (let i = 0; i < bc; i++) {
+    const t = 0.2 + (i * 0.15);
+    const spawn = new THREE.Vector3(0, t * settings.size * 1.4, 0); // 簡易化
+    hornGroup.add(createHorn(true, spawn, 0.5, i));
+  }
+  
+  const box = new THREE.Box3().setFromObject(hornGroup);
+  const center = box.getCenter(new THREE.Vector3());
+  hornGroup.position.set(-center.x, -center.y, -center.z);
 }
 
-// --- Events ---
-['size', 'bend', 'texture', 'branches'].forEach(id => {
-    document.getElementById(id).oninput = (e) => {
-        settings[id] = parseInt(e.target.value);
-        document.getElementById(`val-${id}`).innerText = settings[id];
-        build();
-    };
+// UI連動
+['size', 'bend', 'bump', 'branch'].forEach(id => {
+  const el = document.getElementById('i-' + id);
+  el.oninput = (e) => {
+    settings[id] = parseInt(e.target.value);
+    document.getElementById('v-' + id).innerText = settings[id];
+    build();
+  };
 });
-document.getElementById('color').oninput = (e) => {
-    settings.color = e.target.value;
+
+document.querySelectorAll('.color-opt').forEach(opt => {
+  opt.onclick = () => {
+    document.querySelector('.color-opt.active')?.classList.remove('active');
+    opt.classList.add('active');
+    settings.color = opt.dataset.color;
     build();
-};
-document.getElementById('generate').onclick = () => {
-    currentDNA = generateDNA();
-    build();
-};
+  };
+});
 
 window.addEventListener('resize', () => {
-    camera.aspect = viewer.clientWidth / viewer.clientHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(viewer.clientWidth, viewer.clientHeight);
+  camera.aspect = viewer.clientWidth / viewer.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(viewer.clientWidth, viewer.clientHeight);
 });
 
-build();
 function animate() {
-    requestAnimationFrame(animate);
-    controls.update();
-    renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
 }
 animate();
+generateNewDNA(); // 初期生成
 
 </script>
 </body>
